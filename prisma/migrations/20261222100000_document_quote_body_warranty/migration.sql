@@ -1,0 +1,2 @@
+ALTER TABLE "Document" ADD COLUMN IF NOT EXISTS "quoteBody" TEXT;
+ALTER TABLE "DocumentItem" ADD COLUMN IF NOT EXISTS "warranty" TEXT;

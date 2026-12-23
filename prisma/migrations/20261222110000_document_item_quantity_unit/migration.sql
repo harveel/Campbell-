@@ -1,0 +1,1 @@
+ALTER TABLE "DocumentItem" ADD COLUMN IF NOT EXISTS "quantityUnit" TEXT;
