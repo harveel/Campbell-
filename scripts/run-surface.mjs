@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
@@ -18,6 +18,21 @@ const args = action === "dev"
   : action === "start"
     ? [nextCli, "start", "--hostname", "127.0.0.1", "--port", port]
     : [nextCli, "build"];
+
+// Create or update the database tables before the live staff portal is built.
+// Only the portal's production deployment does this, so previews never touch the live database.
+if (surface === "portal" && action === "build" && process.env.VERCEL_ENV === "production") {
+  const env = {
+    ...process.env,
+    DATABASE_URL: process.env.CAMPBELL_DATABASE_URL ?? process.env.DATABASE_URL,
+    DIRECT_URL: process.env.CAMPBELL_POSTGRES_URL ?? process.env.POSTGRES_URL ?? process.env.DIRECT_URL,
+  };
+  const prismaCli = resolve(root, "node_modules/prisma/build/index.js");
+  for (const command of [["migrate", "deploy"], ["db", "seed"]]) {
+    const result = spawnSync(process.execPath, [prismaCli, ...command], { cwd: root, env, stdio: "inherit" });
+    if (result.status !== 0) process.exit(result.status ?? 1);
+  }
+}
 
 const child = spawn(process.execPath, args, {
   cwd: root,
