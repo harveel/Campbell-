@@ -40,7 +40,7 @@ const envSchema = z.object({
 
 export const env = envSchema.parse({
   ...process.env,
-  DATABASE_URL: withDevelopmentDefault("DATABASE_URL"),
+  DATABASE_URL: process.env.CAMPBELL_DATABASE_URL ?? withDevelopmentDefault("DATABASE_URL"),
   PROTOTYPE_ADMIN_EMAIL: withDevelopmentDefault("PROTOTYPE_ADMIN_EMAIL"),
   PROTOTYPE_ADMIN_PASSWORD: withDevelopmentDefault("PROTOTYPE_ADMIN_PASSWORD"),
   PROTOTYPE_SESSION_SECRET: withDevelopmentDefault("PROTOTYPE_SESSION_SECRET"),
