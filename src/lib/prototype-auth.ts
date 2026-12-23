@@ -41,27 +41,41 @@ function verifyStaffPassword(password: string, storedHash: string) {
   }
 }
 
+// The administrator is defined by PROTOTYPE_ADMIN_EMAIL / PROTOTYPE_ADMIN_PASSWORD. Create or repair
+// the matching database record on sign-in, so a new or changed admin email works without re-seeding.
+async function ensureAdminUser(email: string) {
+  const user = await prisma.user.upsert({
+    where: { email },
+    create: { name: "Campbell Administrator", email },
+    update: {},
+    select: { id: true, email: true, status: true, sessionVersion: true },
+  });
+  const role = await prisma.role.upsert({ where: { name: adminRoleName }, create: { name: adminRoleName }, update: {} });
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId: user.id, roleId: role.id } },
+    create: { userId: user.id, roleId: role.id },
+    update: {},
+  });
+  return user;
+}
+
 export async function authenticateStaff(email: string, password: string): Promise<StaffSession | null> {
   const normalizedEmail = email.trim().toLowerCase();
+
+  if (normalizedEmail === env.PROTOTYPE_ADMIN_EMAIL.toLowerCase()) {
+    if (!secureStringEquals(password, env.PROTOTYPE_ADMIN_PASSWORD)) return null;
+    const admin = await ensureAdminUser(normalizedEmail);
+    if (admin.status !== "ACTIVE") return null;
+    return { userId: admin.id, email: admin.email, sessionVersion: admin.sessionVersion };
+  }
+
   const user = await prisma.user.findUnique({
     where: { email: normalizedEmail },
-    select: {
-      id: true,
-      email: true,
-      status: true,
-      passwordHash: true,
-      sessionVersion: true,
-      roles: { select: { role: { select: { name: true } } } },
-    },
+    select: { id: true, email: true, status: true, passwordHash: true, sessionVersion: true },
   });
-  if (!user || user.status !== "ACTIVE") return null;
+  if (!user || user.status !== "ACTIVE" || !user.passwordHash || !verifyStaffPassword(password, user.passwordHash)) return null;
 
-  const isAdmin = user.roles.some(({ role }) => role.name === adminRoleName);
-  const authenticated = normalizedEmail === env.PROTOTYPE_ADMIN_EMAIL.toLowerCase()
-    ? isAdmin && secureStringEquals(password, env.PROTOTYPE_ADMIN_PASSWORD)
-    : Boolean(user.passwordHash && verifyStaffPassword(password, user.passwordHash));
-
-  return authenticated ? { userId: user.id, email: user.email, sessionVersion: user.sessionVersion } : null;
+  return { userId: user.id, email: user.email, sessionVersion: user.sessionVersion };
 }
 
 export async function createPrototypeSession(session: StaffSession) {

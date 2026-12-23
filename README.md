@@ -21,7 +21,7 @@ npm.cmd run dev:both
 
 The public website runs at http://localhost:3002 and the staff portal at http://localhost:3001. The seed does not insert example customers or projects.
 
-A local `.env` is created on first setup with a private generated staff password and session secret. Read the password on your own computer with `Get-Content .env`. Use the `PROTOTYPE_ADMIN_EMAIL` and `PROTOTYPE_ADMIN_PASSWORD` values shown there to sign in. Keep `.env` private.
+Copy `.env.example` to `.env` and fill in your own values. Sign in with `PROTOTYPE_ADMIN_EMAIL` and `PROTOTYPE_ADMIN_PASSWORD`; the administrator account is created on first sign-in. Never commit `.env`.
 
 ## Manage website content
 
