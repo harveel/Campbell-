@@ -33,6 +33,16 @@ function SectionCheckboxes({ selected, idPrefix }: { selected: readonly StaffAcc
   </fieldset>;
 }
 
+function StaffAccountForm() {
+  return <form action={createStaffAccount} className="prototype-form staff-create-form">
+    <label>Staff name<input name="name" autoComplete="name" minLength={2} maxLength={120} required /></label>
+    <label>Work email<input name="email" type="email" autoComplete="email" required /></label>
+    <label>Temporary password<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /><span>At least 12 characters. Share it with the staff member securely.</span></label>
+    <SectionCheckboxes selected={[]} idPrefix="new-staff" />
+    <button className="dashboard-button" type="submit">Create staff account</button>
+  </form>;
+}
+
 function sectionSummary(sectionAccess: string[]) {
   const access = sectionAccess.filter(isStaffAccessKey);
   if (access.length === staffAccessKeys.length) return "All sections";
@@ -49,6 +59,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
   const whatsappFeedback = whatsappKey ? whatsappMessages[whatsappKey] : undefined;
   const access = await getStaffAccess(session.userId);
   const canManageStaff = access.isAdmin;
+  const canCreateStaff = access.isAdmin || access.sections.includes("staff-create");
   const canEditProfile = access.sections.includes("company-profile");
   const profileKey = Array.isArray(params.profile) ? params.profile[0] : params.profile;
   const profileFeedback = profileKey ? profileMessages[profileKey] : undefined;
@@ -92,13 +103,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
     {canManageStaff && <section className="panel table-panel staff-management">
       <div className="panel-heading"><div><p className="eyebrow">Access</p><h3>Staff accounts</h3><p className="dashboard-note">Create individual sign-ins, choose which portal sections each person can use, reset passwords, or disable access.</p></div><span className="prototype-badge">Administrator</span></div>
       {staffMessage && <p className={`staff-feedback${staffMessageKey === "invalid" || staffMessageKey === "exists" ? " is-error" : ""}`} role="status">{staffMessage}</p>}
-      <form action={createStaffAccount} className="prototype-form staff-create-form">
-        <label>Staff name<input name="name" autoComplete="name" minLength={2} maxLength={120} required /></label>
-        <label>Work email<input name="email" type="email" autoComplete="email" required /></label>
-        <label>Temporary password<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /><span>At least 12 characters. Share it with the staff member securely.</span></label>
-        <SectionCheckboxes selected={[]} idPrefix="new-staff" />
-        <button className="dashboard-button" type="submit">Create staff account</button>
-      </form>
+      <StaffAccountForm />
 
       <div className="table-scroll staff-table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Created</th><th>Sections</th><th>Access</th><th>Password</th></tr></thead><tbody>
         {staffUsers.length === 0 ? <tr><td colSpan={7}>No staff accounts have been created.</td></tr> : staffUsers.map((staff) => <tr key={staff.id}>
@@ -109,6 +114,11 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
         </tr>)}
       </tbody></table></div>
       <p className="dashboard-note staff-security-note">Disabled accounts lose access immediately. The administrator account configured in .env is managed separately and cannot be disabled here.</p>
+    </section>}
+    {canCreateStaff && !canManageStaff && <section className="panel table-panel staff-management">
+      <div className="panel-heading"><div><p className="eyebrow">Access</p><h3>Create staff account</h3><p className="dashboard-note">Create an account and choose the portal sections it can use.</p></div></div>
+      {staffMessage && <p className={`staff-feedback${staffMessageKey === "invalid" || staffMessageKey === "exists" ? " is-error" : ""}`} role="status">{staffMessage}</p>}
+      <StaffAccountForm />
     </section>}
   </main>;
 }
