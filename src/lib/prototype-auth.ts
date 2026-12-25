@@ -138,6 +138,13 @@ export async function requirePrototypeAdminSession() {
   return session;
 }
 
+export async function requireStaffAccountCreationSession() {
+  const session = await requirePrototypeSession();
+  const access = await getStaffAccess(session.userId);
+  if (!access.isAdmin && !access.sections.includes("staff-create")) redirect("/dashboard?error=forbidden");
+  return session;
+}
+
 export async function isPrototypeAdministrator(userId: string) {
   const adminRole = await prisma.userRole.findFirst({
     where: { userId, role: { name: adminRoleName } },
@@ -154,7 +161,9 @@ export async function getStaffAccess(userId: string): Promise<StaffAccess> {
     select: { sectionAccess: true, roles: { select: { role: { select: { name: true } } } } },
   });
   const isAdmin = Boolean(user?.roles.some(({ role }) => role.name === adminRoleName));
-  return { isAdmin, sections: isAdmin ? [...staffAccessKeys] : (user?.sectionAccess ?? []).filter(isStaffAccessKey) };
+  const sections = isAdmin ? [...staffAccessKeys] : (user?.sectionAccess ?? []).filter(isStaffAccessKey);
+  if (!isAdmin && sections.includes("staff-create") && !sections.includes("settings")) sections.push("settings");
+  return { isAdmin, sections };
 }
 
 export function redirectToAllowedSection(access: StaffAccess): never {
