@@ -175,6 +175,7 @@ td { color: var(--ink); }
 .account-status.is-active { background: #edf5e4; color: #365331; }
 .account-status.is-disabled { background: #f0f1ef; color: #68716c; }
 .staff-action { background: none; border: 0; border-bottom: 1px solid currentColor; color: var(--forest); cursor: pointer; font: inherit; font-size: 11px; padding: 3px 0; }
+.delete-staff-action { color: #bd3434; }
 .reset-password summary { color: var(--forest); cursor: pointer; font-size: 11px; text-decoration: underline; text-underline-offset: 3px; }
 .reset-password form { display: grid; gap: 7px; min-width: 150px; padding-top: 8px; }
 .reset-password input { border: 1px solid var(--line); font: inherit; font-size: 11px; min-height: 34px; padding: 6px 8px; }
