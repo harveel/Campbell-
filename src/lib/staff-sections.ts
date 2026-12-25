@@ -14,6 +14,7 @@ export const staffSections = [
 
 export const staffPermissions = [
   { key: "company-profile", label: "Edit company profile", group: "Manage" },
+  { key: "staff-create", label: "Create staff accounts", group: "Manage" },
 ] as const;
 
 export type StaffSectionKey = (typeof staffSections)[number]["key"];
