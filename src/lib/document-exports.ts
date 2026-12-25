@@ -112,7 +112,8 @@ async function createWordDocument(document: ExportDocument) {
     ...(company?.address ? [new Paragraph(company.address)] : []),
     ...(companyContact.length ? [new Paragraph(companyContact.join(" · "))] : []),
     ...(company?.taxInformation ? [new Paragraph(`Tax information: ${company.taxInformation}`)] : []),
-    new Paragraph({ text: documentTitle(document), heading: HeadingLevel.TITLE, spacing: { before: 280, after: 100 } }),
+    new Paragraph({ text: documentTypeLabel(document.type), heading: HeadingLevel.TITLE, spacing: { before: 280, after: 40 } }),
+    new Paragraph({ children: [new TextRun({ text: document.number, size: 28 })], spacing: { after: 100 } }),
     new Paragraph({ children: [new TextRun({ text: `Status: ${documentStatus(document)}`, bold: true }), new TextRun(`    Currency: ${document.currency}    Date: ${document.createdAt.toLocaleDateString("en")}`)] }),
     customerAndPrepared,
     ...relatedDocumentLines(document).map((line) => new Paragraph(line)),
@@ -303,8 +304,9 @@ async function createPdf(document: ExportDocument) {
         pdf.moveDown(0.35);
       }
     };
-    pdf.moveDown(0.5).fillColor("#202a27").font("Helvetica-Bold").fontSize(24).text(documentTitle(document));
-    pdf.moveDown(0.5).font("Helvetica").fontSize(10).fillColor("#68716c").text(`Status: ${documentStatus(document)}     Currency: ${document.currency}     Date: ${document.createdAt.toLocaleDateString("en")}`);
+    pdf.moveDown(0.5).fillColor("#202a27").font("Helvetica-Bold").fontSize(24).text(documentTypeLabel(document.type));
+    pdf.moveDown(0.1).fillColor("#202a27").font("Helvetica-Bold").fontSize(14).text(document.number);
+    pdf.moveDown(0.35).font("Helvetica").fontSize(10).fillColor("#68716c").text(`Status: ${documentStatus(document)}     Currency: ${document.currency}     Date: ${document.createdAt.toLocaleDateString("en")}`);
     pdf.moveDown(1.4);
     const billToY = pdf.y;
     pdf.fillColor("#202a27").font("Helvetica-Bold").fontSize(11).text("Bill to", left, billToY, { width: 320 });
