@@ -1,4 +1,5 @@
-import { createStaffAccount, resetStaffPassword, setStaffStatus, updateCompanyProfile, updateStaffSections, updateWhatsappSettings } from "@/app/dashboard/actions";
+import { createStaffAccount, deleteStaffAccount, resetStaffPassword, setStaffStatus, updateCompanyProfile, updateStaffSections, updateWhatsappSettings } from "@/app/dashboard/actions";
+import { DeleteStaffAccountForm } from "@/components/delete-staff-account-form";
 import { isStaffAccessKey, staffAccessGroups, staffAccessKeys, staffAccessLabels, type StaffAccessKey } from "@/lib/staff-sections";
 import { prisma } from "@/lib/prisma";
 import { getStaffAccess, requireSectionAccess } from "@/lib/prototype-auth";
@@ -16,6 +17,7 @@ const staffMessages: Record<string, string> = {
   sections: "Staff section access updated. The change applies on their next page load.",
   updated: "Staff account access updated.",
   "password-reset": "Staff password reset. Share the new password securely.",
+  deleted: "Staff account deleted.",
 };
 
 const profileMessages: Record<string, string> = {
@@ -105,12 +107,13 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
       {staffMessage && <p className={`staff-feedback${staffMessageKey === "invalid" || staffMessageKey === "exists" ? " is-error" : ""}`} role="status">{staffMessage}</p>}
       <StaffAccountForm />
 
-      <div className="table-scroll staff-table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Created</th><th>Sections</th><th>Access</th><th>Password</th></tr></thead><tbody>
-        {staffUsers.length === 0 ? <tr><td colSpan={7}>No staff accounts have been created.</td></tr> : staffUsers.map((staff) => <tr key={staff.id}>
+      <div className="table-scroll staff-table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Created</th><th>Sections</th><th>Access</th><th>Password</th><th>Delete</th></tr></thead><tbody>
+        {staffUsers.length === 0 ? <tr><td colSpan={8}>No staff accounts have been created.</td></tr> : staffUsers.map((staff) => <tr key={staff.id}>
           <td>{staff.name}</td><td>{staff.email}</td><td><span className={`account-status ${staff.status === "ACTIVE" ? "is-active" : "is-disabled"}`}>{staff.status === "ACTIVE" ? "Active" : "Disabled"}</span></td><td>{staff.createdAt.toLocaleDateString("en")}</td>
           <td><details className="staff-sections-edit"><summary>{sectionSummary(staff.sectionAccess)}</summary><form action={updateStaffSections}><input type="hidden" name="userId" value={staff.id} /><SectionCheckboxes selected={staff.sectionAccess.filter(isStaffAccessKey)} idPrefix={`staff-${staff.id}`} /><button className="staff-action" type="submit">Save sections</button></form></details></td>
           <td><form action={setStaffStatus}><input type="hidden" name="userId" value={staff.id} /><input type="hidden" name="status" value={staff.status === "ACTIVE" ? "DISABLED" : "ACTIVE"} /><button className="staff-action" type="submit">{staff.status === "ACTIVE" ? "Disable" : "Enable"}</button></form></td>
           <td><details className="reset-password"><summary>Reset</summary><form action={resetStaffPassword}><input type="hidden" name="userId" value={staff.id} /><label className="sr-only" htmlFor={`password-${staff.id}`}>New password for {staff.name}</label><input id={`password-${staff.id}`} name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} placeholder="12+ characters" required /><button className="staff-action" type="submit">Set password</button></form></details></td>
+          <td><DeleteStaffAccountForm userId={staff.id} email={staff.email} action={deleteStaffAccount} /></td>
         </tr>)}
       </tbody></table></div>
       <p className="dashboard-note staff-security-note">Disabled accounts lose access immediately. The administrator account configured in .env is managed separately and cannot be disabled here.</p>
