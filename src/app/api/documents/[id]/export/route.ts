@@ -30,13 +30,15 @@ export const GET = withApiErrorHandling(async (request: NextRequest, context: { 
 
   const content = await buildDocumentExport(document, format);
   const safeNumber = document.number.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const disposition = request.nextUrl.searchParams.get("preview") === "1" ? "inline" : "attachment";
   return new Response(Uint8Array.from(content), {
     headers: {
       "Content-Type": contentTypes[format],
-      "Content-Disposition": `attachment; filename="${safeNumber}.${format}"`,
+      "Content-Disposition": `${disposition}; filename="${safeNumber}.${format}"`,
       "Content-Length": String(content.byteLength),
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },
   });
 });
+

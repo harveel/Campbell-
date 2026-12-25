@@ -279,29 +279,29 @@ async function createPdf(document: ExportDocument) {
     const writeBodyText = (value: string, fontSize = 9, color = "#202a27", font = "Helvetica") => {
       pdf.font(font).fontSize(fontSize).fillColor(color);
       const textOptions = { width: right - left, lineGap: 2 };
+      const lineHeight = fontSize + 2;
+      const writeLine = (line: string) => {
+        if (pdf.y + lineHeight > pageBottom) addContentPage();
+        pdf.text(line, left, pdf.y, { width: right - left, lineBreak: false });
+        pdf.y += lineHeight;
+      };
       for (const paragraph of value.replaceAll("\r\n", "\n").split("\n")) {
         if (!paragraph.trim()) {
-          pdf.moveDown(0.45);
+          pdf.y += lineHeight * 0.45;
           continue;
         }
         let current = "";
         for (const word of paragraph.split(/\s+/)) {
           const candidate = current ? `${current} ${word}` : word;
-          const height = pdf.heightOfString(candidate, textOptions);
-          if (current && pdf.y + height > pageBottom) {
-            pdf.text(current, left, pdf.y, textOptions);
-            addContentPage();
+          if (current && pdf.widthOfString(candidate) > textOptions.width) {
+            writeLine(current);
             current = word;
           } else {
             current = candidate;
           }
         }
-        if (current) {
-          const height = pdf.heightOfString(current, textOptions);
-          if (pdf.y + height > pageBottom) addContentPage();
-          pdf.text(current, left, pdf.y, textOptions);
-        }
-        pdf.moveDown(0.35);
+        if (current) writeLine(current);
+        pdf.y += lineHeight * 0.35;
       }
     };
     pdf.moveDown(0.5).fillColor("#202a27").font("Helvetica-Bold").fontSize(24).text(documentTypeLabel(document.type));
@@ -419,6 +419,7 @@ async function createPdf(document: ExportDocument) {
     const pages = pdf.bufferedPageRange();
     for (let page = pages.start; page < pages.start + pages.count; page += 1) {
       pdf.switchToPage(page);
+      drawPageLetterhead();
       drawPdfWatermark(pdf);
       drawPdfLetterheadFooter(pdf, page - pages.start + 1, pages.count);
     }

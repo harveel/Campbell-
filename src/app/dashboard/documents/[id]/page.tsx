@@ -1,11 +1,10 @@
 import Link from "next/link";
-import Image from "next/image";
 import { notFound } from "next/navigation";
 import DocumentLineItemEnhancer from "@/components/document-line-item-enhancer";
 import CustomerSelectEnhancer from "@/components/customer-select-enhancer";
 import ReceiptDetailsEditor from "@/components/receipt-details-editor";
 import { createInstallmentInvoices, issueInvoice, recordInvoicePayment, updateQuotationOrInvoice } from "@/app/dashboard/actions";
-import { documentStatus, documentTypeLabel, findExportDocument, formatDocumentCurrency, formatDocumentNumber, formatDocumentQuantity, receiptPaymentSummary } from "@/lib/document-export-data";
+import { documentStatus, documentTypeLabel, findExportDocument, formatDocumentCurrency, receiptPaymentSummary } from "@/lib/document-export-data";
 import { getStaffAccess, redirectToAllowedSection, requirePrototypeSession } from "@/lib/prototype-auth";
 import { documentSection } from "@/lib/staff-sections";
 import { sanitizeRichTextHtml } from "@/lib/rich-text";
@@ -27,9 +26,6 @@ export default async function DocumentDetailPage({ params, searchParams }: PageP
 
   const exportUrl = (format: string) => `/api/documents/${document.id}/export?format=${format}`;
   const money = (amount: number) => formatDocumentCurrency(amount, document.currency);
-  const company = document.company.profile;
-  const institutionLogo = document.media.find((item) => item.title?.endsWith(" logo") && item.url.startsWith("data:image/"))
-    ?? document.customer.media.find((item) => item.title?.endsWith(" logo") && item.url.startsWith("data:image/"));
   const paidAmount = document.payments.reduce((sum, payment) => sum + payment.amount, 0);
   const balance = Math.max(0, Math.round((document.total - paidAmount) * 100) / 100);
   const receiptSummary = receiptPaymentSummary(document);
@@ -67,18 +63,9 @@ export default async function DocumentDetailPage({ params, searchParams }: PageP
     {document.type === "INVOICE" && ["ISSUED", "PARTIALLY_PAID"].includes(document.invoiceStatus ?? "") && <section className="panel form-panel document-action-panel"><div className="panel-heading"><div><p className="eyebrow">Record received funds</p><h3>Balance due · {money(balance)}</h3><p className="dashboard-note">Submitting this form records money received and creates the linked receipt. Do not enter expected or unpaid amounts.</p></div></div>{balance > 0 && <form action={recordInvoicePayment} className="prototype-form"><input type="hidden" name="invoiceId" value={document.id} /><label>Amount received ({document.currency})<input name="amount" type="number" min="0.01" max={balance} step="0.01" defaultValue={balance} required /></label><label>Payment method<select name="method" required defaultValue="MOBILE_MONEY"><option value="MOBILE_MONEY">Mobile money</option><option value="BANK_TRANSFER">Bank transfer</option><option value="CASH">Cash</option><option value="CARD">Card</option></select></label><label>Reference (optional)<input name="reference" maxLength={120} /></label><button className="dashboard-button" type="submit">Record payment &amp; create receipt</button></form>}</section>}
     {document.type === "RECEIPT" && document.payment && document.items.length > 0 && <ReceiptDetailsEditor documentId={document.id} currency={document.currency} customerId={document.customerId} customers={customers} terms={terms} amount={document.payment.amount} method={document.payment.method} reference={document.payment.reference} description={document.items[0].description} linked={Boolean(document.sourceDocument)} />}
     <section className="panel export-panel"><div><p className="eyebrow">Download this document</p><h2>Choose a format</h2><p className="dashboard-note">Files include the saved company details, customer, line items, and totals.</p></div><div className="export-actions"><a className="export-button" href={exportUrl("docx")} download>Word <span>.docx</span></a><a className="export-button" href={exportUrl("xlsx")} download>Excel <span>.xlsx</span></a><a className="export-button" href={exportUrl("pdf")} download>PDF <span>.pdf</span></a></div></section>
-    <section className="document-preview">
-      <header className="preview-company"><div className="preview-company-brand"><Image src="/campbell-logo.png" alt="Campbell Tech Services Ltd" width={150} height={110} priority /><div><p className="letterhead-brand-name">CAMPBELL Tech Services Ltd</p>{company?.address && <p>{company.address}</p>}<p>{[company?.email, company?.phone].filter(Boolean).join(" · ")}</p>{company?.taxInformation && <p>Tax information: {company.taxInformation}</p>}</div></div><div className="preview-type"><span>{documentTypeLabel(document.type)}</span><strong>{document.number}</strong><small>{documentStatus(document)}</small></div></header>
-      {(document.type === "INVOICE" || document.type === "RECEIPT") && <section className="document-reference-numbers"><p className="eyebrow">Reference numbers · {document.currency}</p>{document.type === "INVOICE" && <p>Quotation number: <strong>{document.sourceDocument?.number ?? "Not linked"}</strong></p>}{document.type === "RECEIPT" && <><p>Invoice number: <strong>{document.sourceDocument?.number ?? "Not linked"}</strong></p><p>Quotation number: <strong>{document.sourceDocument?.sourceDocument?.number ?? "Not linked"}</strong></p></>}</section>}
-      <section className="preview-customer"><p className="eyebrow">Bill to</p>{institutionLogo && <Image className="institution-document-logo" src={institutionLogo.url} alt={institutionLogo.altText ?? `${document.customer.company || document.customer.name} logo`} width={200} height={95} unoptimized />}<strong>{document.customer.company || document.customer.name}</strong>{document.customer.company && <span>{document.customer.name}</span>}{document.customer.address && <span>{document.customer.address}</span>}{document.customer.email && <span>{document.customer.email}</span>}{document.customer.phone && <span>{document.customer.phone}</span>}{document.sourceDocument && <span>Related {document.sourceDocument.type.toLowerCase()}: {document.sourceDocument.number}</span>}</section>
-      <div className="table-scroll"><table className="preview-table"><thead><tr><th>Description</th><th>Qty</th><th>Unit price ({document.currency})</th><th>Discount ({document.currency})</th><th>Tax ({document.currency})</th><th>Total ({document.currency})</th></tr></thead><tbody>{document.items.map((item) => <tr key={item.id}><td>{item.description}</td><td>{formatDocumentQuantity(item.quantity, item.quantityUnit)}</td><td>{formatDocumentNumber(item.unitPrice)}</td><td>{formatDocumentNumber(item.discount)}</td><td>{formatDocumentNumber(item.taxAmount)}</td><td>{formatDocumentNumber(item.total)}</td></tr>)}</tbody></table></div>
-      <dl className="document-totals"><div><dt>Subtotal ({document.currency})</dt><dd>{formatDocumentNumber(document.subtotal)}</dd></div><div><dt>Tax ({document.currency})</dt><dd>{formatDocumentNumber(document.tax)}</dd></div><div className="document-total"><dt>Total ({document.currency})</dt><dd>{formatDocumentNumber(document.total)}</dd></div></dl>
-      {document.type === "INVOICE" && <p className="dashboard-note">Payments received: {money(paidAmount)} · Balance: {money(balance)}</p>}
-      {receiptSummary && <section className="receipt-payment-summary"><strong>{receiptSummary.kind}</strong><span>Invoice total: {money(document.sourceDocument?.total ?? 0)}</span><span>Payment on this receipt: {money(document.payment?.amount ?? 0)}</span><span>Total paid to date: {money(receiptSummary.paidAtReceipt)}</span><span>Balance remaining: {money(receiptSummary.remaining)}</span></section>}
-      {terms && <section className="preview-terms"><h2>Terms</h2><div className="rich-output" dangerouslySetInnerHTML={{ __html: sanitizeRichTextHtml(terms) }} /></section>}
-      {document.preparedBy && <p className="document-prepared-by">Prepared by: <strong>{document.preparedBy}</strong></p>}
-      <p className="preview-disclaimer">Generated from the Campbell staff portal. Confirm company, tax, currency, and legal details before external use.</p>
-      <footer className="document-letterhead-footer"><span>Campbell Tech Services Ltd</span></footer>
+    <section className="document-preview" aria-label="PDF document preview">
+      <iframe className="document-pdf-preview" src={`${exportUrl("pdf")}&preview=1`} title={`${documentTypeLabel(document.type)} ${document.number} PDF preview`} />
     </section>
   </main>;
 }
+
