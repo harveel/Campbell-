@@ -21,6 +21,7 @@ import {
 } from "docx";
 const documentFooterText = "Campbell Tech Services Ltd · Confirm company, tax, currency, and legal details before external use.";
 import { parseLetterHtml, type LetterTextRun, type LetterTextAlignment } from "@/lib/letter-rich-text";
+import { drawPdfLetterhead, drawPdfLetterheadFooter, drawPdfWatermark } from "@/lib/pdf-letterhead";
 
 export type LetterheadFormat = "docx" | "pdf";
 export type LetterheadCompany = { name: string; address: string; email: string; phone: string; taxInformation: string };
@@ -120,52 +121,17 @@ async function createPdf(content: string, company: LetterheadCompany, paper: Let
 
     const left = 48;
     const right = pdf.page.width - 48;
-    const bodyStart = 125;
-    const drawContinuationHeader = () => {
-      const savedX = pdf.x;
-      const savedY = pdf.y;
-      pdf.save();
-      pdf.fillColor("#002050").font("Helvetica-Bold").fontSize(16).text("CAMPBELL Tech Services Ltd", left, 34, { width: 330, lineBreak: false });
-      pdf.image(companyLogoBytes(), right - 112.5, 22, { width: 112.5, height: 75 });
-      pdf.font("Helvetica").fontSize(9).fillColor("#68716c");
-      let detailY = 63;
-      for (const detail of companyDetails(company)) {
-        pdf.text(detail, left, detailY, { width: 320, lineGap: 1 });
-        detailY = pdf.y + 9;
-      }
-      const ruleY = Math.max(detailY - 3, 103);
-      pdf.save().strokeColor("#d5dcd6").lineWidth(0.8).moveTo(left, ruleY).lineTo(right, ruleY).stroke().restore();
-      pdf.restore();
-      pdf.x = savedX;
-      pdf.y = savedY;
+    const drawHeader = () => {
+      pdf.x = left;
+      pdf.y = drawPdfLetterhead(pdf, company);
     };
-    const watermark = readFileSync(path.join(process.cwd(), "public", "campbell-watermark.png"));
-    const drawWatermark = () => {
-      const width = Math.min(463, pdf.page.width * 0.8);
-      pdf.save().image(watermark, (pdf.page.width - width) / 2, (pdf.page.height - width * 347 / 520) / 2, { width }).restore();
-    };
-    drawWatermark();
-    pdf.on("pageAdded", drawWatermark);
-    const drawFooter = (page: number, total: number) => {
-      const savedX = pdf.x;
-      const savedY = pdf.y;
-      const bottomMargin = pdf.page.margins.bottom;
-      const footerY = pdf.page.height - 65;
-      pdf.page.margins.bottom = 0;
-      pdf.save();
-      pdf.save().strokeColor("#e4e8e4").lineWidth(0.6).moveTo(left, footerY).lineTo(right, footerY).stroke().restore();
-      pdf.fillColor("#68716c");
-      pdf.font("Helvetica").fontSize(7).text(documentFooterText.replaceAll(" · ", " | "), left, footerY + 34, { width: right - left, height: 18, lineBreak: false });
-      pdf.font("Helvetica").fontSize(8).text(`Page ${page} of ${total}`, left, pdf.page.height - 12, { width: right - left, align: "center", lineBreak: false });
-      pdf.restore();
-      pdf.page.margins.bottom = bottomMargin;
-      pdf.x = savedX;
-      pdf.y = savedY;
-    };
-    pdf.y = bodyStart;
+    pdf.on("pageAdded", drawHeader);
+    drawHeader();
+    const bodyStart = pdf.y;
     const paragraphs = parseLetterHtml(content);
     const body = paragraphs.length ? paragraphs : Array.from({ length: 22 }, () => ({ runs: [], alignment: "left" as const, indent: 0 }));
     const availableHeight = pdf.page.height - bodyStart - 74;
+    const pageBottom = pdf.page.height - 74;
     const estimatedHeight = body.reduce((total, paragraph) => {
       const indent = paragraph.indent ?? 0;
       const runs = paragraph.runs.length ? paragraph.runs : [{ text: " " }];
@@ -182,6 +148,17 @@ async function createPdf(content: string, company: LetterheadCompany, paper: Let
       : 1;
     for (const paragraph of body) {
       const runs = paragraph.runs.length ? paragraph.runs : [{ text: " " }];
+      const paragraphHeight = runs.reduce((total, run) => {
+        if (run.imageData) return total + Math.min(run.imageHeight ?? 150, 260) + 6;
+        const indent = paragraph.indent ?? 0;
+        pdf.font(pdfFont(run)).fontSize(Math.max(8, (run.fontSize ?? 11) * bodyScale));
+        return total + pdf.heightOfString(run.text, { width: right - left - indent, lineGap: 2 * bodyScale });
+      }, 0) + 4;
+      if (pdf.y + paragraphHeight > pageBottom && pdf.y > bodyStart) {
+        pdf.addPage();
+        pdf.page.margins = { top: 125, bottom: 74, left, right: pdf.page.width - right };
+        drawHeader();
+      }
       runs.forEach((run, index) => {
         if (run.imageData) {
           const imageWidth = Math.min(run.imageWidth ?? 300, right - left);
@@ -199,8 +176,8 @@ async function createPdf(content: string, company: LetterheadCompany, paper: Let
     const pages = pdf.bufferedPageRange();
     for (let page = 0; page < pages.count; page += 1) {
       pdf.switchToPage(pages.start + page);
-      drawContinuationHeader();
-      drawFooter(page + 1, pages.count);
+      drawPdfWatermark(pdf);
+      drawPdfLetterheadFooter(pdf, page + 1, pages.count);
     }
     pdf.end();
   });
@@ -210,4 +187,5 @@ export function buildLetterheadExport(content: string, format: LetterheadFormat,
   if (format === "docx") return createWord(content, company, paper);
   return createPdf(content, company, paper);
 }
+
 

@@ -31,6 +31,7 @@ import {
   formatDocumentQuantity,
 } from "@/lib/document-export-data";
 import { richTextImages, richTextToPlain } from "@/lib/rich-text";
+import { drawPdfLetterhead, drawPdfLetterheadFooter, drawPdfWatermark } from "@/lib/pdf-letterhead";
 
 export type ExportFormat = "docx" | "xlsx" | "pdf";
 
@@ -77,6 +78,35 @@ async function createWordDocument(document: ExportDocument) {
       wordCell(formatDocumentCurrency(item.total, document.currency)),
     ] })),
   ];
+  const customerAndPrepared = new Table({
+    rows: [new TableRow({ children: [
+      new TableCell({
+        width: { size: 68, type: WidthType.PERCENTAGE },
+        children: [
+          new Paragraph({ text: "Bill to", heading: HeadingLevel.HEADING_3, spacing: { before: 240, after: 80 } }),
+          new Paragraph({ children: [new TextRun({ text: document.customer.company || document.customer.name, bold: true })] }),
+          ...(document.customer.company && document.customer.name ? [new Paragraph(document.customer.name)] : []),
+          ...([document.customer.address, document.customer.email, document.customer.phone].filter(Boolean).map((value) => new Paragraph(value!))),
+        ],
+      }),
+      new TableCell({
+        width: { size: 32, type: WidthType.PERCENTAGE },
+        children: document.preparedBy ? [
+          new Paragraph({ children: [new TextRun({ text: "Prepared by", bold: true })], spacing: { before: 240, after: 80 } }),
+          new Paragraph(document.preparedBy),
+        ] : [new Paragraph(" ")],
+      }),
+    ] })],
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: {
+      top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      left: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      insideHorizontal: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      insideVertical: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+    },
+  });
   const section = [
     new Paragraph({ children: [new TextRun({ text: "CAMPBELL Tech Services Ltd", font: "Arial Black", bold: true, size: 32, color: "002050" })], spacing: { after: 20 } }),
     ...(company?.address ? [new Paragraph(company.address)] : []),
@@ -84,11 +114,7 @@ async function createWordDocument(document: ExportDocument) {
     ...(company?.taxInformation ? [new Paragraph(`Tax information: ${company.taxInformation}`)] : []),
     new Paragraph({ text: documentTitle(document), heading: HeadingLevel.TITLE, spacing: { before: 280, after: 100 } }),
     new Paragraph({ children: [new TextRun({ text: `Status: ${documentStatus(document)}`, bold: true }), new TextRun(`    Currency: ${document.currency}    Date: ${document.createdAt.toLocaleDateString("en")}`)] }),
-    ...(document.preparedBy ? [new Paragraph(`Prepared by: ${document.preparedBy}`)] : []),
-    new Paragraph({ text: "Bill to", heading: HeadingLevel.HEADING_3, spacing: { before: 240, after: 80 } }),
-    new Paragraph({ children: [new TextRun({ text: document.customer.company || document.customer.name, bold: true })] }),
-    ...(document.customer.company && document.customer.name ? [new Paragraph(document.customer.name)] : []),
-    ...([document.customer.address, document.customer.email, document.customer.phone].filter(Boolean).map((value) => new Paragraph(value!))),
+    customerAndPrepared,
     ...relatedDocumentLines(document).map((line) => new Paragraph(line)),
     ...(document.type === "QUOTATION" && richTextToPlain(document.quoteBody ?? "") ? [new Paragraph({ text: "Quotation details", heading: HeadingLevel.HEADING_3, spacing: { before: 240 } }), new Paragraph(richTextToPlain(document.quoteBody ?? ""))] : []),
     ...(document.type === "QUOTATION" ? richTextImages(document.quoteBody ?? "").map((image) => new Paragraph({ children: [new ImageRun({ type: image.type === "jpeg" ? "jpg" : "png", data: image.data.buffer.slice(image.data.byteOffset, image.data.byteOffset + image.data.byteLength) as ArrayBuffer, transformation: { width: 270, height: 165 } })] })) : []),
@@ -215,30 +241,20 @@ async function createSpreadsheet(document: ExportDocument) {
 
 async function createPdf(document: ExportDocument) {
   return new Promise<Buffer>((resolve, reject) => {
-    const pdf = new PDFDocument({ size: "A4", margin: 48, info: { Title: documentTitle(document), Author: document.company.profile?.name ?? "Campbell Tech Services Ltd" } });
-    const pageMargins = { top: 132, bottom: 78, left: 48, right: 48 };
+    const pdf = new PDFDocument({ size: "A4", margin: 48, bufferPages: true, info: { Title: documentTitle(document), Author: document.company.profile?.name ?? "Campbell Tech Services Ltd" } });
+    const pageMargins = { top: 125, bottom: 82, left: 48, right: 48 };
+    const company = document.company.profile;
     pdf.page.margins = pageMargins;
     pdf.x = pageMargins.left;
-    pdf.y = pageMargins.top;
-    const watermark = getWatermark();
-    const companyLogo = getCompanyLogo();
-    const drawLetterhead = () => {
-      const cursorX = pdf.x;
-      const cursorY = pdf.y;
-      const bottomMargin = pdf.page.margins.bottom;
-      pdf.page.margins.bottom = 0;
-      pdf.save().fillColor("#0913bc").rect(0, 18, 595.28, 13).fill().restore();
-      pdf.save().fillColor("#e62720").rect(0, 18, 86, 13).fill().restore();
-      pdf.save().fillColor("#f2b528").rect(86, 18, 28, 13).fill().restore();
-      pdf.image(companyLogo, 490, 42, { fit: [65, 44], align: "center", valign: "center" });
-      pdf.save().image(watermark, 73, 300, { fit: [450, 301], align: "center", valign: "center" }).restore();
-      pdf.save().fillColor("#0913bc").rect(0, 794, 595.28, 48).fill().restore();
-      pdf.save().fillColor("#e62720").rect(0, 791, 595.28, 3).fill().restore();
-      pdf.fillColor("#ffffff").font("Helvetica").fontSize(7.3);
-      pdf.text("Campbell Tech Services Ltd", 25, 813, { width: 545, align: "center", lineBreak: false });
-      pdf.page.margins.bottom = bottomMargin;
-      pdf.x = cursorX;
-      pdf.y = cursorY;
+    const drawPageLetterhead = () => {
+      pdf.x = pageMargins.left;
+      pdf.y = drawPdfLetterhead(pdf, {
+        name: company?.name,
+        address: company?.address,
+        email: company?.email,
+        phone: company?.phone,
+        taxInformation: company?.taxInformation,
+      });
     };
     const chunks: Buffer[] = [];
     pdf.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -246,34 +262,78 @@ async function createPdf(document: ExportDocument) {
     pdf.on("error", reject);
     pdf.on("pageAdded", () => {
       pdf.page.margins = pageMargins;
-      pdf.x = pageMargins.left;
-      pdf.y = pageMargins.top;
-      drawLetterhead();
+      drawPageLetterhead();
     });
-    drawLetterhead();
+    drawPageLetterhead();
 
     const left = 48;
     const right = 547;
-    const pageBottom = 760;
-    const ensureSpace = (height: number) => { if (pdf.y + height > pageBottom) pdf.addPage(); };
-    pdf.fillColor("#002050").font("Helvetica-Bold").fontSize(16).text("CAMPBELL Tech Services Ltd", left, pdf.y, { lineBreak: false });
-    pdf.moveDown(0.2);
-    pdf.fillColor("#68716c").font("Helvetica").fontSize(9);
-    if (document.company.profile?.address) pdf.text(document.company.profile.address);
-    const companyContact = [document.company.profile?.email, document.company.profile?.phone].filter(Boolean).join(" · ");
-    if (companyContact) pdf.text(companyContact);
-    if (document.company.profile?.taxInformation) pdf.text(`Tax information: ${document.company.profile.taxInformation}`);
-    pdf.moveDown(1.6).fillColor("#202a27").font("Helvetica-Bold").fontSize(24).text(documentTitle(document));
+    const pageBottom = pdf.page.height - pageMargins.bottom;
+    const addContentPage = () => {
+      pdf.addPage();
+      pdf.page.margins = pageMargins;
+      drawPageLetterhead();
+    };
+    const ensureSpace = (height: number) => { if (pdf.y + height > pageBottom) addContentPage(); };
+    const writeBodyText = (value: string, fontSize = 9, color = "#202a27", font = "Helvetica") => {
+      pdf.font(font).fontSize(fontSize).fillColor(color);
+      const textOptions = { width: right - left, lineGap: 2 };
+      for (const paragraph of value.replaceAll("\r\n", "\n").split("\n")) {
+        if (!paragraph.trim()) {
+          pdf.moveDown(0.45);
+          continue;
+        }
+        let current = "";
+        for (const word of paragraph.split(/\s+/)) {
+          const candidate = current ? `${current} ${word}` : word;
+          const height = pdf.heightOfString(candidate, textOptions);
+          if (current && pdf.y + height > pageBottom) {
+            pdf.text(current, left, pdf.y, textOptions);
+            addContentPage();
+            current = word;
+          } else {
+            current = candidate;
+          }
+        }
+        if (current) {
+          const height = pdf.heightOfString(current, textOptions);
+          if (pdf.y + height > pageBottom) addContentPage();
+          pdf.text(current, left, pdf.y, textOptions);
+        }
+        pdf.moveDown(0.35);
+      }
+    };
+    pdf.moveDown(0.5).fillColor("#202a27").font("Helvetica-Bold").fontSize(24).text(documentTitle(document));
     pdf.moveDown(0.5).font("Helvetica").fontSize(10).fillColor("#68716c").text(`Status: ${documentStatus(document)}     Currency: ${document.currency}     Date: ${document.createdAt.toLocaleDateString("en")}`);
-    if (document.preparedBy) pdf.font("Helvetica").fontSize(9).fillColor("#68716c").text(`Prepared by: ${document.preparedBy}`);
-    pdf.moveDown(1.4).fillColor("#202a27").font("Helvetica-Bold").fontSize(11).text("Bill to");
-    pdf.font("Helvetica").fontSize(10).text(document.customer.company || document.customer.name);
-    if (document.customer.company && document.customer.name) pdf.text(document.customer.name);
-    for (const detail of [document.customer.address, document.customer.email, document.customer.phone]) if (detail) pdf.text(detail);
+    pdf.moveDown(1.4);
+    const billToY = pdf.y;
+    pdf.fillColor("#202a27").font("Helvetica-Bold").fontSize(11).text("Bill to", left, billToY, { width: 320 });
+    let customerY = billToY + 16;
+    const customerLines = [
+      document.customer.company || document.customer.name,
+      ...(document.customer.company && document.customer.name ? [document.customer.name] : []),
+      ...[document.customer.address, document.customer.email, document.customer.phone].filter((detail): detail is string => Boolean(detail)),
+    ];
+    customerLines.forEach((detail, index) => {
+      const isName = index === 0;
+      pdf.font(isName ? "Helvetica-Bold" : "Helvetica").fontSize(9).fillColor(isName ? "#202a27" : "#68716c");
+      pdf.text(detail, left, customerY, { width: 320, lineGap: 1 });
+      customerY = pdf.y + 2;
+    });
+    let preparedY = billToY;
+    if (document.preparedBy) {
+      const preparedX = 410;
+      const preparedWidth = right - preparedX;
+      pdf.fillColor("#202a27").font("Helvetica-Bold").fontSize(9).text("Prepared by", preparedX, billToY + 1, { width: preparedWidth });
+      pdf.fillColor("#68716c").font("Helvetica").fontSize(9).text(document.preparedBy, preparedX, billToY + 15, { width: preparedWidth, lineGap: 1 });
+      preparedY = pdf.y + 2;
+    }
+    pdf.y = Math.max(customerY, preparedY) + 2;
+    pdf.x = left;
     relatedDocumentLines(document).forEach((line) => pdf.text(line));
     if (document.type === "QUOTATION" && richTextToPlain(document.quoteBody ?? "")) {
       pdf.moveDown(0.8).font("Helvetica-Bold").fontSize(11).fillColor("#202a27").text("Quotation details");
-      pdf.font("Helvetica").fontSize(9).text(richTextToPlain(document.quoteBody ?? ""));
+      writeBodyText(richTextToPlain(document.quoteBody ?? ""));
       for (const image of richTextImages(document.quoteBody ?? "")) {
         ensureSpace(170);
         pdf.image(image.data, left, pdf.y, { fit: [right - left, 155] });
@@ -313,7 +373,7 @@ async function createPdf(document: ExportDocument) {
       const descriptionHeight = pdf.heightOfString(item.description, { width: columns[0].width - 12 });
       const rowHeight = Math.max(28, descriptionHeight + 12);
       if (pdf.y + rowHeight > pageBottom) {
-        pdf.addPage();
+        addContentPage();
         drawHeader();
       }
       const y = pdf.y;
@@ -339,14 +399,27 @@ async function createPdf(document: ExportDocument) {
     pdf.font("Helvetica-Bold").fontSize(14).fillColor("#202a27").text(`Total (${document.currency}): ${formatDocumentNumber(document.total)}`, left, pdf.y + 34, { width: right - left, align: "right" });
     pdf.moveDown(4);
     if (document.payment) pdf.font("Helvetica").fontSize(9).fillColor("#68716c").text(`Payment: ${formatDocumentCurrency(document.payment.amount, document.currency)} via ${document.payment.method.replaceAll("_", " ")} on ${document.payment.paidAt.toLocaleDateString("en")}`);
-    if (documentTerms(document)) pdf.moveDown().font("Helvetica-Bold").text("Terms").font("Helvetica").text(documentTerms(document));
+    if (documentTerms(document)) {
+      pdf.moveDown().font("Helvetica-Bold").fontSize(10).text("Terms");
+      writeBodyText(documentTerms(document));
+    }
     for (const image of richTextImages(document.terms ?? "")) {
       ensureSpace(170);
       pdf.image(image.data, left, pdf.y, { fit: [right - left, 155] });
       pdf.y += 165;
     }
-    if (document.company.documents?.footer) pdf.moveDown().text(document.company.documents.footer);
-    pdf.moveDown().fontSize(8).fillColor("#68716c").text("Generated from the Campbell Tech Services Ltd staff portal. Confirm company, tax, currency, and legal details before external use.");
+    if (document.company.documents?.footer) {
+      pdf.moveDown();
+      writeBodyText(document.company.documents.footer);
+    }
+    pdf.moveDown().fontSize(8).fillColor("#68716c");
+    writeBodyText("Generated from the Campbell Tech Services Ltd staff portal. Confirm company, tax, currency, and legal details before external use.", 8, "#68716c");
+    const pages = pdf.bufferedPageRange();
+    for (let page = pages.start; page < pages.start + pages.count; page += 1) {
+      pdf.switchToPage(page);
+      drawPdfWatermark(pdf);
+      drawPdfLetterheadFooter(pdf, page - pages.start + 1, pages.count);
+    }
     pdf.end();
   });
 }
@@ -356,3 +429,4 @@ export async function buildDocumentExport(document: ExportDocument, format: Expo
   if (format === "xlsx") return createSpreadsheet(document);
   return createPdf(document);
 }
+
