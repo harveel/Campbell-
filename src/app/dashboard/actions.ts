@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { getStaffAccess, hashStaffPassword, requirePrototypeAdminSession, requirePrototypeSession, requireSectionAccess } from "@/lib/prototype-auth";
+import { getStaffAccess, hashStaffPassword, requirePrototypeAdminSession, requirePrototypeSession, requireSectionAccess, requireStaffAccountCreationSession } from "@/lib/prototype-auth";
 import { documentSection, isStaffAccessKey, isStaffSectionKey } from "@/lib/staff-sections";
 import { normalizeWhatsappNumber } from "@/lib/whatsapp";
 import { isPortfolioMediaType } from "@/lib/portfolio-media";
@@ -666,7 +666,7 @@ export async function updateQuotationOrInvoice(formData: FormData) {
 }
 
 export async function createStaffAccount(formData: FormData) {
-  const actor = await requirePrototypeAdminSession();
+  const actor = await requireStaffAccountCreationSession();
   const parsed = staffAccountSchema.safeParse(Object.fromEntries(formData));
   const sections = parseStaffSections(formData);
   if (!parsed.success || !sections) redirect("/dashboard/settings?staff=invalid");
