@@ -742,6 +742,29 @@ export async function updateStaffSections(formData: FormData) {
   redirect("/dashboard/settings?staff=sections");
 }
 
+export async function deleteStaffAccount(formData: FormData) {
+  const actor = await requirePrototypeAdminSession();
+  const userId = String(formData.get("userId") ?? "").trim();
+  if (!userId || userId === actor.userId) redirect("/dashboard/settings?staff=invalid");
+
+  const staff = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true, roles: { select: { role: { select: { name: true } } } } },
+  });
+  if (!staff || !staff.roles.some(({ role }) => role.name === staffRoleName) || staff.roles.some(({ role }) => role.name === adminRoleName)) {
+    redirect("/dashboard/settings?staff=invalid");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.user.delete({ where: { id: staff.id } });
+    await tx.auditLog.create({
+      data: { actorId: actor.userId, action: "deleted", entityType: "User", entityId: staff.id, summary: `Deleted staff account ${staff.email}` },
+    });
+  });
+  revalidatePath("/dashboard/settings");
+  redirect("/dashboard/settings?staff=deleted");
+}
+
 export async function resetStaffPassword(formData: FormData) {
   const actor = await requirePrototypeAdminSession();
   const parsed = staffPasswordSchema.safeParse(Object.fromEntries(formData));
